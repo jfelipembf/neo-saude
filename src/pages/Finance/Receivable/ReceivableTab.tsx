@@ -21,16 +21,12 @@ import { usePagination } from '@/hooks/usePagination'
 import { usePatientName } from '@/hooks/useDisplayNames'
 import { PAYMENT_METHOD_LABEL } from '@/constants'
 import { formatBRL } from '@/utils/format'
+import { remainingOf } from '@/utils/finance'
 import { brToIsoDate } from '@/utils/date'
 import type { Receivable } from '@/types/domain'
 import { PaymentModal } from '@/components/PaymentModal/PaymentModal'
 import { SettleModal } from '../shared/SettleModal'
 import shared from '../shared/finance.module.scss'
-
-/** Restante a receber = líquido − o que já entrou (baixas parciais). */
-function remainingOf(c: Receivable) {
-  return c.grossAmount - c.fee - (c.receivedAmount ?? 0)
-}
 
 /** Aba "Contas a Receber": listagem, settlement (inclusive parcial), baixa em
  *  lote, estorno e cancelamento. Inclui a visão "A faturar" (produção executada
@@ -86,7 +82,7 @@ export function ReceivableTab() {
   const openInPage = pagination.visible.filter(isOpen)
   const allSelected = openInPage.length > 0 && openInPage.every(c => selected.has(c.id))
   const selectedList = list.filter(c => selected.has(c.id))
-  const selectedTotal = selectedList.reduce((s, c) => s + Math.max(remainingOf(c), 0), 0)
+  const selectedTotal = selectedList.reduce((s, c) => s + remainingOf(c), 0)
 
   function toggleOne(id: string) {
     setSelected(current => {
@@ -138,7 +134,7 @@ export function ReceivableTab() {
       // "Em aberto", não "Líquido": a coluna mostra o RESTANTE a receber
       // (líquido − parciais) — o rótulo antigo mentia sobre a fórmula.
       key: 'net', label: 'Em aberto',
-      render: c => <span className={`${shared.valor} ${shared.pos}`}>{formatBRL(Math.max(remainingOf(c), 0))}</span>,
+      render: c => <span className={`${shared.valor} ${shared.pos}`}>{formatBRL(remainingOf(c))}</span>,
     },
     { key: 'status',      label: 'Status', render: c => <Badge status={c.status} /> },
     {
@@ -279,7 +275,7 @@ export function ReceivableTab() {
         charge={toSettle && {
           id: toSettle.id,
           description: toSettle.description,
-          amount: Math.max(remainingOf(toSettle), 0),
+          amount: remainingOf(toSettle),
         }}
         contas={accountOptions}
         confirmando={settling}

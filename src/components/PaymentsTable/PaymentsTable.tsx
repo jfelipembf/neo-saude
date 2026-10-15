@@ -17,6 +17,7 @@ import { esc } from '@/utils/printDocument'
 import { PerPageSelect } from '@/components/PerPageSelect/PerPageSelect'
 import { PAYMENT_METHOD_LABEL } from '@/constants'
 import { formatBRL } from '@/utils/format'
+import { remainingOf } from '@/utils/finance'
 import type { Receivable, PaymentStatus } from '@/types/domain'
 import styles from './PaymentsTable.module.scss'
 
@@ -26,11 +27,6 @@ const FILTER_OPTIONS = [
   { value: 'overdue',  label: 'Atrasado' },
   { value: 'paid',     label: 'Pago' },
 ]
-
-/** Restante a receber = líquido − o que já entrou (aceita baixa parcial). */
-function remainingOf(r: Receivable) {
-  return Math.max(r.grossAmount - r.fee - (r.receivedAmount ?? 0), 0)
-}
 
 /** Rótulo da linha: "3/6" quando é parcela, a origem quando é título único. */
 function installmentLabel(r: Receivable) {

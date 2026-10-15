@@ -12,6 +12,7 @@ import { usePatients } from '@/hooks/usePatients'
 import { useClinic } from '@/hooks/useClinic'
 import { useAutomations } from '@/hooks/useWhatsApp'
 import { formatBRL } from '@/utils/format'
+import { remainingOf } from '@/utils/finance'
 import { parseBrDate, toShortDateWithYear } from '@/utils/date'
 import { digitsOnly } from '@/utils/text'
 import { fillTemplate } from '@/utils/messageTemplate'
@@ -69,7 +70,7 @@ export function DelinquencyTab() {
       items: [], total: 0, oldestDueDate: r.dueDate,
     }
     group.items.push(r)
-    group.total += r.grossAmount - r.fee - (r.receivedAmount ?? 0)
+    group.total += remainingOf(r)
     if (parseBrDate(r.dueDate) < parseBrDate(group.oldestDueDate)) group.oldestDueDate = r.dueDate
     groups.set(patient.id, group)
   }
@@ -137,7 +138,7 @@ export function DelinquencyTab() {
               <li key={item.id} className={shared.detalheItem}>
                 <span>{item.description}</span>
                 <span className={shared.contagem}>Venceu em {item.dueDate}</span>
-                <span className={shared.neg}>{formatBRL(item.grossAmount - item.fee - (item.receivedAmount ?? 0))}</span>
+                <span className={shared.neg}>{formatBRL(remainingOf(item))}</span>
               </li>
             ))}
             {history.length > 0 && (
