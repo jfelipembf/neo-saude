@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Modal } from '@/components/Modal/Modal'
 import { Button } from '@/components/Button/Button'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
@@ -121,15 +121,26 @@ export function ClassAttendanceModal({ occurrence, onClose }: ClassAttendanceMod
 
   // Reabrir pra uma OUTRA ocorrência (turma ou data diferente) limpa a busca
   // e fecha o painel de prontuário — estado de uma turma não vaza pra outra.
-  useEffect(() => {
+  // Ajuste de estado DURANTE a renderização (e não num efeito): o React descarta
+  // esta passada e re-renderiza antes de pintar, então o modal nunca chega a
+  // aparecer com o prontuário/busca da ocorrência anterior.
+  const [prevOccurrenceId, setPrevOccurrenceId] = useState(occurrence?.id)
+  if (occurrence?.id !== prevOccurrenceId) {
+    setPrevOccurrenceId(occurrence?.id)
     setSearch(''); setSuggestionsOpen(false); setNotePatientId(null)
     setNote({}); setCopiedFrom({}); setAppliedTemplate(null); setEnrollCandidate(null)
-  }, [occurrence?.id])
+  }
 
   // Semeia o rascunho de presença/justificativa a partir do servidor — roda de
-  // novo (e converge) depois de qualquer salvamento, já que a query é invalidada.
-  useEffect(() => {
-    if (!roster) return
+  // novo (e converge) depois de qualquer salvamento, já que a query é
+  // invalidada e devolve outro `roster`. Mesmo ajuste durante a renderização:
+  // a lista já sai desenhada com a presença que veio do servidor.
+  // `undefined` de propósito: se o roster já vier do cache no primeiro render,
+  // ele ainda conta como "novo" e semeia o rascunho (era o que o efeito fazia
+  // ao montar).
+  const [prevRoster, setPrevRoster] = useState<ClassGroupRosterEntry[] | undefined>(undefined)
+  if (roster && roster !== prevRoster) {
+    setPrevRoster(roster)
     const nextAtt: Record<string, ClassAttendanceStatus> = {}
     const nextJust: Record<string, string> = {}
     for (const r of roster) {
@@ -138,7 +149,7 @@ export function ClassAttendanceModal({ occurrence, onClose }: ClassAttendanceMod
     }
     setAtt(nextAtt)
     setJust(nextJust)
-  }, [roster])
+  }
 
   const term = useDebounce(search)
   const enrolledIds = new Set((roster ?? []).map(r => r.patientId))

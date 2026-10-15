@@ -168,10 +168,15 @@ export function ScheduleBoard({ onSelect, onQuickAdd, enrollTarget, onEnrollDone
   const [confirmingEnroll, setConfirmingEnroll] = useState(false)
 
   // Troca de paciente/entitlement (outro "Matricular" clicado) — zera a
-  // seleção em rascunho, ela é só desta rodada.
-  useEffect(() => {
+  // seleção em rascunho, ela é só desta rodada. É um ajuste de estado DURANTE a
+  // renderização (e não num efeito): o React descarta esta passada e re-renderiza
+  // antes de pintar, sem o frame intermediário com a seleção do paciente anterior.
+  const enrollKey = `${enrollTarget?.patientId ?? ''}|${enrollTarget?.entitlementId ?? ''}`
+  const [prevEnrollKey, setPrevEnrollKey] = useState(enrollKey)
+  if (enrollKey !== prevEnrollKey) {
+    setPrevEnrollKey(enrollKey)
     setSelectedClassGroupIds(new Set())
-  }, [enrollTarget?.patientId, enrollTarget?.entitlementId])
+  }
 
   const alreadyEnrolledGroupIds = new Set(currentEnrollments.map(e => e.classGroupId))
   // Sessões/semana já ocupadas pelo MESMO contrato (entitlement) desta rodada
