@@ -12,12 +12,12 @@ import { IconDocument, IconX } from '@/components/icons'
 import { APP_ROUTES } from '@/constants'
 import { usePatient } from '@/hooks/usePatients'
 import { usePatientEntitlements } from '@/hooks/usePatientEntitlements'
-import { useScheduleAppointments, useUpdateScheduleAppointment } from '@/hooks/useSchedule'
+import { useScheduleAppointments, useUpdateClinicalNote, useUpdateScheduleAppointment } from '@/hooks/useSchedule'
 import { useClinicalEntries } from '@/hooks/useClinicalEntries'
 import { usePatientMedications } from '@/hooks/useMedications'
 import { errorMessage } from '@/utils/errors'
 import { toIsoDate } from '@/utils/date'
-import { isBlankSoap, isSameSoapNote } from '@/utils/soap'
+import { isBlankSoap, isSameSoapNote, normalizeSoapNote } from '@/utils/soap'
 import type { SoapNote, SoapSection } from '@/types/domain'
 import type { ClinicalEntryKind } from '@/services/clinicalEntriesService'
 import { AnamnesisPanel } from './AnamnesisPanel'
@@ -103,6 +103,7 @@ export function PhysioConsultationPage() {
   const { data: medicacoes } = usePatientMedications(sessao?.patientId ?? null)
   const { data: pacotes } = usePatientEntitlements(sessao?.patientId ?? '')
   const { mutate: atualizar, isPending: salvando } = useUpdateScheduleAppointment()
+  const { mutate: salvarProntuario, isPending: salvandoProntuario } = useUpdateClinicalNote()
 
   const [inicio, setInicio] = useState<Date | null>(null)
   const [escolhido, setEscolhido] = useState<Escolhido>('prontuario')
@@ -152,7 +153,7 @@ export function PhysioConsultationPage() {
 
   function salvarNota(depois?: () => void) {
     if (!sessao || nota === null) return
-    atualizar({ id: sessao.id, payload: { ...sessao, clinicalNote: nota } }, {
+    salvarProntuario({ appointmentId: sessao.id, note: normalizeSoapNote(nota), patientId: sessao.patientId }, {
       onSuccess: () => { toast.success('Prontuário salvo.'); depois?.() },
       onError: e => toast.error(errorMessage(e, 'Não foi possível salvar o prontuário.')),
     })
@@ -168,13 +169,23 @@ export function PhysioConsultationPage() {
 
   function finalizarSessao() {
     if (!sessao) return
-    // Grava o prontuário JUNTO: encerrar com evolução não salva seria perder o
-    // trabalho da sessão no gesto que a encerra.
-    atualizar({
-      id: sessao.id,
-      payload: { ...sessao, status: 'completed', ...(nota !== null ? { clinicalNote: nota } : {}) },
-    }, {
+    atualizar({ id: sessao.id, payload: { ...sessao, status: 'completed' } }, {
       onSuccess: () => {
+        // Grava o prontuário JUNTO: encerrar com evolução não salva seria
+        // perder o trabalho da sessão no gesto que a encerra. A consulta já
+        // foi finalizada; se só o prontuário falhar, a tela continua aberta
+        // com o texto na tela em vez de navegar e descartá-lo.
+        if (nota !== null && sujo) {
+          salvarProntuario({ appointmentId: sessao.id, note: normalizeSoapNote(nota), patientId: sessao.patientId }, {
+            onSuccess: () => {
+              setInicio(null)
+              toast.success('Sessão finalizada.')
+              navigate(APP_ROUTES.TODAY)
+            },
+            onError: e => toast.error(errorMessage(e, 'A sessão foi finalizada, mas o prontuário não foi salvo. Tente salvar novamente.')),
+          })
+          return
+        }
         setInicio(null)
         toast.success('Sessão finalizada.')
         navigate(APP_ROUTES.TODAY)
@@ -198,7 +209,7 @@ export function PhysioConsultationPage() {
     <div className={styles.tela}>
       <ConsultationHeader
         emAtendimento={emAtendimento}
-        ocupado={salvando}
+        ocupado={salvando || salvandoProntuario}
         substantivo="sessão"
         onIniciar={iniciarSessao}
         onFinalizar={finalizarSessao}
@@ -335,7 +346,7 @@ export function PhysioConsultationPage() {
               <div className={styles.editorRodape}>
                 {sujo && <span className={styles.naoSalvo}>Alterações não salvas</span>}
                 <EvolutionTemplatePicker current={nota ?? {}} onApply={aplicarCopia} />
-                <Button loading={salvando} disabled={!sujo || isBlankSoap(nota)} onClick={() => salvarNota()}>
+                <Button loading={salvandoProntuario} disabled={!sujo || isBlankSoap(nota)} onClick={() => salvarNota()}>
                   Salvar prontuário
                 </Button>
               </div>
